@@ -9,6 +9,12 @@ tool output is condensed, nothing is invented.
 2. *"create the git repo with meaningful name … pick track B and align it with as per the
    requirements document"*
 
+3. *"I'll run it"* (the live NL run, after the AI reported its session key was rejected)
+4. *"can you add the Anthropic API key and run it"* — declined: the AI does not handle API keys;
+   the key goes into `.env` by hand.
+5. *"build a exhaustive .claude commands and spec-check.md"* — produced the 14 commands under
+   `.claude/commands/`, with `/spec-check` rewritten as a four-part read-only audit.
+
 The human set direction (track, repo, no push before review); the AI proposed the spec and the
 judgment calls below, which are listed so each one can be accepted or overturned at review.
 
@@ -50,4 +56,5 @@ judgment calls below, which are listed so each one can be accepted or overturned
 
 ## Standing instructions
 
-See `CLAUDE.md` (rules of the repo) and `.claude/commands/` (`/spec-check`, `/new-rule`).
+See `CLAUDE.md` (rules of the repo and the command index) and `.claude/commands/` (14 commands;
+`/spec-check` and `/pre-submit` are the two review gates).

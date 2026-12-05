@@ -153,7 +153,9 @@ deterministic evals on every push — no secret needed, so it works on forks.
 
 [`CLAUDE.md`](CLAUDE.md) and [`.claude/`](.claude) are the standing instructions the AI worked
 under: spec before code, rules in config, fail loud, contradictions become recorded decisions,
-never edit an expected value to go green. [`docs/prompt-log.md`](docs/prompt-log.md) is the
+never edit an expected value to go green. The 14 slash commands in `.claude/commands/` encode
+the working loop (profile → decide → rule → evals → spec audit → docs → commit); `/spec-check`
+is a read-only audit of code, prompt, evals and docs against the specs. [`docs/prompt-log.md`](docs/prompt-log.md) is the
 trimmed session log, including where the AI's first instinct was overridden.
 
 ## With another day

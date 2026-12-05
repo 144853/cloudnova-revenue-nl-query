@@ -39,6 +39,28 @@ python -m evals.run            # add --skip-nl if there is no API key
 Report the pass/fail table as it is. `X-1` is supposed to be `XFAIL`; if it turns `XPASS`,
 stop and say so. Never edit an expected value to make a case green — say what disagreed and why.
 
+## Slash commands (`.claude/commands/`)
+
+| Command | Use it when | Edits? |
+|---|---|---|
+| `/spec-check [area]` | Auditing code, config, prompt, evals and docs against the specs | no |
+| `/profile-data [column]` | You need evidence from the raw ledger before deciding anything | no |
+| `/decision <ambiguity>` | The briefing is silent or the data contradicts it | spec first |
+| `/new-rule <rule>` | Adding or changing a cleaning rule (stops for approval after the spec edit) | yes |
+| `/sensitivity [D-x]` | Quantifying how far the answers move under each judgment call | no |
+| `/explain-number <metric>` | Tracing one figure back to raw rows and rules | no |
+| `/ask <question>` | Running an NL question and reviewing the SQL like an analyst would | no |
+| `/prompt-review [--live]` | Checking the system prompt against the specs; probing with paraphrases | no |
+| `/guardrail-test` | Red-teaming the SQL guardrails and filling test gaps | tests |
+| `/add-eval-case <question>` | Adding a case with an independently derived expectation | yes |
+| `/run-evals [--skip-nl]` | Running everything and triaging failures to a cause | no |
+| `/docs-sync [--check]` | README numbers, diagram or limitations may be stale | docs |
+| `/pre-submit` | Final gate against the take-home's required deliverables | no |
+| `/commit` | Committing as small honest commits; never pushes | git |
+
+Typical loop for a change: `/profile-data` → `/decision` or `/new-rule` → `/run-evals` →
+`/spec-check` → `/docs-sync` → `/commit`. Before handing in: `/pre-submit`.
+
 ## Secrets
 
 `ANTHROPIC_API_KEY` comes from the environment or `.env` (git-ignored). Never print it, write
