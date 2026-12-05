@@ -104,7 +104,7 @@ flowchart LR
 | **pandas + DuckDB, no framework** | 5k rows, one file, zero infrastructure; every line is readable in the interview. | Not how I'd run it at 500M rows (see below). |
 | **Fail loud on unknown values** | A new plan spelling should stop the build, not become a NULL that quietly lowers revenue. | A new variant needs a one-line config change before the next run. |
 | **Near-duplicates: `refunded > void > paid > failed > pending`** | Later lifecycle state is the better-informed one; conservative for revenue. | 16 invoices affected; 5 paid/void conflicts drop $10.4k a system calls paid. |
-| **Dates by shape: slash = `MM/DD`, dash = `DD-MM`** | The data proves it: no slash date has a first part > 12, no dash date has a second part > 12. | 212 invoices (88 invoice dates) remain truly ambiguous; flagged, parsed day-first. |
+| **Dates by shape: slash = `MM/DD`, dash = `DD-MM`** | The data proves it: no slash date has a first part > 12, no dash date has a second part > 12. | 212 invoices remain truly ambiguous; flagged, parsed day-first. |
 
 ## Known limitations and failure modes
 
