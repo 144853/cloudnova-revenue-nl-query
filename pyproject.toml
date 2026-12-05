@@ -1,0 +1,27 @@
+[project]
+name = "cloudnova-revenue-nl-query"
+version = "0.1.0"
+description = "Spec-driven cleaning pipeline + natural-language query layer over the CloudNova invoice ledger"
+requires-python = ">=3.10"
+dependencies = [
+  "pandas>=2.2",
+  "duckdb>=1.0",
+  "pyyaml>=6",
+  "anthropic>=1.0",
+  "pydantic>=2",
+  "python-dotenv>=1",
+  "sqlglot>=25",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

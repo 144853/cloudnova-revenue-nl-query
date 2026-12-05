@@ -1,0 +1,77 @@
+# Business rules from data/BUSINESS_CONTEXT.md. Rule IDs refer to specs/01-cleaned-schema.md.
+paths:
+  raw_csv: data/cloudnova_invoices.csv
+  database: build/cloudnova.duckdb
+
+list_price_usd:            # R-12
+  Starter: 49
+  Pro: 99
+  Enterprise: 299
+
+annual_months_billed: 10   # R-13: annual = 10 months, 2 free
+
+fx_to_usd:                 # R-07
+  USD: 1.0
+  EUR: 1.08
+  GBP: 1.27
+fx_direction: multiply     # D-2: "multiply" = briefing; "divide" = what reconciles to list price
+
+reconcile_tolerance: 0.01  # R-13
+
+plan_map:                  # R-03
+  starter: Starter
+  start: Starter
+  tier 1: Starter
+  pro: Pro
+  professional: Pro
+  tier 2: Pro
+  enterprise: Enterprise
+  ent: Enterprise
+  tier 3: Enterprise
+
+billing_cycle_map:         # R-04
+  monthly: monthly
+  annual: annual
+  annually: annual
+  yearly: annual
+
+status_map:                # R-05
+  paid: paid
+  complete: paid
+  completed: paid
+  success: paid
+  pending: pending
+  in_review: pending
+  awaiting: pending
+  failed: failed
+  declined: failed
+  error: failed
+  refunded: refunded
+  refund: refunded
+  charged_back: refunded
+  void: void
+  cancelled: void
+  canceled: void
+
+status_precedence: [refunded, void, paid, failed, pending]   # R-02, highest wins
+
+payment_method_map:
+  credit_card: credit_card
+  credit card: credit_card
+  ach: ach
+  wire: wire
+  wire transfer: wire
+  invoice: invoice
+
+boolean_true: ["true", "yes", "1", "y"]    # R-11
+boolean_false: ["false", "no", "0", "n"]
+
+regions: [NA, EMEA, APAC, LATAM]
+
+nl:
+  model: claude-opus-5-5
+  effort: medium
+  max_tokens: 4000
+  max_rows: 50
+  max_repair_attempts: 1
+  max_question_chars: 500
