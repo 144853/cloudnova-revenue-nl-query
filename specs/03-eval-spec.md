@@ -5,9 +5,9 @@ Two layers, one runner (`python -m evals.run`), one pass/fail table.
 ## Layer A — pipeline & business logic (deterministic, no API key)
 
 Asserts the cleaned tables against invariants from spec 01 and against
-**pinned numbers** for the stakeholder questions. Pinned numbers are computed by
-`evals/reference.py`, an independent pandas implementation that reads the raw
-CSV and does *not* import the pipeline — so a bug has to be made twice, in two
+**reference numbers** for the stakeholder questions. Reference numbers are computed
+at run time by `evals/reference.py`, an independent plain-Python implementation that
+reads the raw CSV and does *not* import the pipeline — so a bug has to be made twice, in two
 different styles, to go unnoticed.
 
 ## Layer B — NL → SQL (needs `ANTHROPIC_API_KEY`; skipped, not failed, without it)
