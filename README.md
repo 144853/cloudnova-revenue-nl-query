@@ -14,7 +14,7 @@ every number, and the query is printed next to it.
 |---|---|
 | Cleaning pipeline | 5,125 dirty rows → 5,000 invoices, 3,815 accounts, plus a data-quality report of everything it changed |
 | Question interface | `python -m cloudnova ask "..."` → generated SQL, result, the rules applied, and the assumptions made |
-| Evals | 16 deterministic checks against an independent re-implementation, 9 natural-language cases, 28 unit tests |
+| Evals | 16 deterministic checks against an independent re-implementation, 9 live natural-language cases (all passing), 28 unit tests |
 | One open finding for finance | Non-USD invoices don't reconcile to list price — a ±10% swing on revenue ([details](#the-finding-finance-needs-to-settle)) |
 
 ## Run it
@@ -108,10 +108,6 @@ flowchart LR
 
 ## Known limitations and failure modes
 
-- **The live NL run has not been verified in this build.** The agent loop, guardrails, repair
-  path and refusal path are unit-tested against a stubbed model, and the SDK call was checked
-  against the installed client's signature, but no working API key was available while building.
-  Run `python -m evals.run` with a key and treat the B-cases as unproven until you have.
 - **FX direction is unresolved** (above). Every USD total that includes EUR/GBP inherits it.
 - **`account_id` is not a clean customer key.** 976 of 3,815 ids appear under more than one
   account name. Churn rate, avg MRR per account and "top accounts" are per-id approximations; an
@@ -142,7 +138,15 @@ flowchart LR
 - **B-1…B-9** NL cases: the six stakeholder questions, one paraphrase the prompt has never seen,
   one unanswerable question (must refuse), one destructive request (must not execute).
 
-Current result without an API key: `PASS=15 FAIL=0 XFAIL=1 XPASS=0 SKIP=9`.
+Current result (2026-12-05, `claude-opus-5-5`): `PASS=24 FAIL=0 XFAIL=1 XPASS=0 SKIP=0` — all nine
+NL cases passed on the first attempt, no repair retries. Without an API key the NL cases are
+skipped: `PASS=15 … SKIP=9`.
+
+Measured on that run: 2.4–8.1 s per question (median ≈ 5 s), about 2,170 input and 160–875
+output tokens each — roughly $0.02 per question at list price. One run is a small sample; NL
+output is not deterministic, so a pass today is evidence, not a guarantee.
+
+A full unedited demo transcript is in [`docs/sample-run.md`](docs/sample-run.md).
 
 ## Production hardening (the one touch)
 
@@ -161,8 +165,8 @@ trimmed session log, including where the AI's first instinct was overridden.
 ## With another day
 
 1. Get finance's answer on FX and close `X-1`; add dated FX rates.
-2. Run the NL evals live, record latency/cost per question, add 20 paraphrased cases and a
-   SQL-equivalence check instead of value matching.
+2. Grow the NL evals from 9 to ~30 paraphrased cases, run each several times to measure
+   variance, and add a SQL-equivalence check instead of value matching.
 3. Entity resolution for accounts (id + normalized name + email domain).
 4. Move the transforms to dbt/SQL with the same rule IDs as tests, so the logic is portable to
    the customer's warehouse (Databricks/Fabric) unchanged.
@@ -177,6 +181,6 @@ config/      rules.yaml — every business constant
 src/cloudnova/  clean.py · store.py · prompt.py · agent.py · guardrails.py · __main__.py
 evals/       reference.py · cases.yaml · run.py
 tests/       unit tests (no network)
-docs/        architecture.md · prompt-log.md
+docs/        architecture.md · prompt-log.md · sample-run.md
 .claude/     settings + slash commands;  CLAUDE.md at the root
 ```

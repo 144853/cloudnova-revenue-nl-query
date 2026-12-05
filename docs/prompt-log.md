@@ -14,6 +14,8 @@ tool output is condensed, nothing is invented.
    the key goes into `.env` by hand.
 5. *"build a exhaustive .claude commands and spec-check.md"* — produced the 14 commands under
    `.claude/commands/`, with `/spec-check` rewritten as a four-part read-only audit.
+6. *"create the .env file … i will add the anthropic key"*, then *"i have added the anthropic
+   key … now run the tests and test it once"* — ran unit tests, the live demo and the full evals.
 
 The human set direction (track, repo, no push before review); the AI proposed the spec and the
 judgment calls below, which are listed so each one can be accepted or overturned at review.
@@ -51,8 +53,12 @@ judgment calls below, which are listed so each one can be accepted or overturned
 - **Guardrails.** Not left to the prompt: parse + allow-list + read-only connection, with tests.
 - **Test fixed, not weakened.** One unit test failed on `NaN is None`; the assertion was
   corrected to `pd.isna`, behaviour unchanged.
-- **Not verified.** The API key available in the build session was rejected, so the live NL run
-  and the B-cases were not executed. This is stated in the README rather than papered over.
+- **Verified late, and said so.** The key available in the build session was rejected, so the
+  first version of the README stated the NL layer was unverified. After the human added a key to
+  `.env`, the demo and all nine NL eval cases ran and passed first attempt; the README was then
+  updated with the real result, latency and cost.
+- **Bug found by the live run.** Token accounting ignored cache-write tokens and reported 20
+  input tokens per question; fixed to count them (≈2,170).
 
 ## Standing instructions
 

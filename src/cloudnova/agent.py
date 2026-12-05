@@ -88,7 +88,8 @@ def ask(question: str, cfg: dict[str, Any] | None = None,
     for attempt in range(1, nl["max_repair_attempts"] + 2):
         plan, response = _plan(client, cfg, messages)
         answer.attempts = attempt
-        answer.input_tokens += response.usage.input_tokens + (response.usage.cache_read_input_tokens or 0)
+        answer.input_tokens += (response.usage.input_tokens + (response.usage.cache_read_input_tokens or 0)
+                                + (getattr(response.usage, "cache_creation_input_tokens", 0) or 0))
         answer.output_tokens += response.usage.output_tokens
         answer.explanation, answer.assumptions = plan.explanation, plan.assumptions
 
