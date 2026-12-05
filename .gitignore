@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+build/
+*.duckdb
+*.egg-info/
+.pytest_cache/
+.DS_Store
