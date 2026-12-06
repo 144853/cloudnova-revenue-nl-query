@@ -61,3 +61,18 @@ def test_input_validation_happens_before_any_llm_call(q):
     with pytest.raises(agent.AgentError):
         agent.ask(q, CFG, client)
     assert client.calls == []
+
+
+def test_row_cap_is_reported_not_silent():
+    a = agent.ask("all invoices", CFG, StubClient(plan("SELECT invoice_id FROM v_invoices")))
+    assert len(a.rows) == CFG["nl"]["max_rows"] and a.truncated
+    a = agent.ask("regions", CFG, StubClient(plan("SELECT DISTINCT region FROM v_invoices")))
+    assert len(a.rows) == 4 and not a.truncated
+
+
+def test_runaway_query_is_interrupted_by_the_timeout():
+    cfg = {**CFG, "nl": {**CFG["nl"], "query_timeout_s": 0.3, "max_repair_attempts": 0}}
+    slow = ("SELECT COUNT(*) FROM v_invoices a, v_invoices b, v_invoices c "
+            "WHERE a.amount_usd + b.amount_usd > c.amount_usd")
+    a = agent.ask("slow", cfg, StubClient(plan(slow)))
+    assert a.rows == [] and "timeout" in a.error

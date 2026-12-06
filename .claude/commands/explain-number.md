@@ -14,8 +14,8 @@ Audience: a finance lead who will ask "why should I believe that?". Read-only.
    resolution (R-02), status filter (R-10), date filter (R-08), FX (R-07). One row per step.
 3. **Composition.** Break the number down by the dimensions that matter for it — currency,
    status, billing cycle, plan — so nothing is hiding in the total.
-4. **What it rests on.** For each of D-1…D-5, how much of this number depends on that decision:
-   - rows with `date_ambiguous` and their USD share;
+4. **What it rests on.** For each of D-1…D-6, how much of this number depends on that decision:
+   - rows with `invoice_date_ambiguous` (or `signup_date_ambiguous` for signup filters) and their USD share — and whether the question is fine-grained enough for a day/month swap to matter;
    - rows with `dedup_conflict`;
    - non-USD share, and the value under `fx_direction: divide`;
    - accounts with `account_id_conflict`, for per-account numbers.

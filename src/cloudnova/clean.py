@@ -16,7 +16,6 @@ RAW_COLUMNS = [
     "payment_method", "signup_date", "invoice_date", "churned", "csat_score", "support_tickets",
 ]
 
-_SYMBOL_CURRENCY = {"$": "USD", "€": "EUR", "£": "GBP", "USD": "USD", "EUR": "EUR", "GBP": "GBP"}
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[a-z]+$")
 
 # R-08: (shape regex, strptime format, can-be-ambiguous)
@@ -70,9 +69,10 @@ def _parse_dates(s: pd.Series, column: str) -> tuple[pd.Series, pd.Series]:
     return dates.dt.date, ambiguous
 
 
-def _parse_amount(amount: pd.Series, currency: pd.Series) -> pd.Series:
+def _parse_amount(amount: pd.Series, currency: pd.Series, markers: dict[str, str]) -> pd.Series:
     """R-06."""
-    marker = amount.str.extract(r"([$€£]|USD|EUR|GBP)")[0].map(_SYMBOL_CURRENCY)
+    pattern = "(" + "|".join(re.escape(m) for m in markers) + ")"
+    marker = amount.str.extract(pattern)[0].map(markers)
     clash = marker.notna() & (marker != currency)
     if clash.any():
         raise DataContractError(
@@ -138,6 +138,8 @@ def clean(raw: pd.DataFrame, cfg: dict[str, Any]) -> tuple[pd.DataFrame, list[di
 
     df["seats"] = _to_int(df["seats"], "seats")
     df["support_tickets"] = _to_int(df["support_tickets"], "support_tickets")
+    if (df["support_tickets"] < 0).any():
+        raise DataContractError("support_tickets: must be >= 0")
     df["csat_score"] = _to_int(df["csat_score"], "csat_score", nullable=True)
     note("NULL", "csat_score blank -> NULL", df["csat_score"].isna().sum())
     if (df["seats"] <= 0).any() or (~df["csat_score"].dropna().between(1, 5)).any():
@@ -158,12 +160,11 @@ def clean(raw: pd.DataFrame, cfg: dict[str, Any]) -> tuple[pd.DataFrame, list[di
     note("R-09", "emails still invalid -> NULL", invalid.sum())
 
     # R-08 dates
-    df["signup_date"], amb_s = _parse_dates(df["signup_date"], "signup_date")
-    df["invoice_date"], amb_i = _parse_dates(df["invoice_date"], "invoice_date")
-    df["date_ambiguous"] = amb_s | amb_i
+    df["signup_date"], df["signup_date_ambiguous"] = _parse_dates(df["signup_date"], "signup_date")
+    df["invoice_date"], df["invoice_date_ambiguous"] = _parse_dates(df["invoice_date"], "invoice_date")
 
     # R-06 amount
-    df["amount_local"] = _parse_amount(df["amount"], df["currency"])
+    df["amount_local"] = _parse_amount(df["amount"], df["currency"], cfg["amount_currency_markers"])
     refund_positive = (df["status"] == "refunded") & (df["amount_local"] > 0)
     df.loc[refund_positive, "amount_local"] *= -1
     note("R-06", "refunded rows with positive amount, sign forced negative", refund_positive.sum())
@@ -204,7 +205,9 @@ def clean(raw: pd.DataFrame, cfg: dict[str, Any]) -> tuple[pd.DataFrame, list[di
         <= cfg["reconcile_tolerance"] * df["expected_amount_usd"]
     )
 
-    note("R-08", "invoices with an ambiguous DD-MM/MM-DD date (parsed day-first)", df["date_ambiguous"].sum())
+    note("R-08", "invoices with an ambiguous invoice_date (day/month may be swapped; year certain)",
+         df["invoice_date_ambiguous"].sum())
+    note("R-08", "invoices with an ambiguous signup_date", df["signup_date_ambiguous"].sum())
     note("R-06", "non-refunded invoices with a negative amount (left as-is)",
          ((df["status"] != "refunded") & (df["amount_local"] < 0)).sum())
     note("R-13", "invoices whose USD amount does not reconcile to list price (1%)",
@@ -218,7 +221,8 @@ def clean(raw: pd.DataFrame, cfg: dict[str, Any]) -> tuple[pd.DataFrame, list[di
     columns = [
         "invoice_id", "account_id", "account_name", "contact_email", "region", "industry", "plan",
         "billing_cycle", "seats", "currency", "amount_local", "amount_usd", "discount_pct", "status",
-        "is_recognized_revenue", "payment_method", "signup_date", "invoice_date", "date_ambiguous",
+        "is_recognized_revenue", "payment_method", "signup_date", "invoice_date",
+        "invoice_date_ambiguous", "signup_date_ambiguous",
         "churned", "csat_score", "support_tickets", "mrr_usd", "expected_amount_usd",
         "amount_reconciles", "dedup_conflict",
     ]

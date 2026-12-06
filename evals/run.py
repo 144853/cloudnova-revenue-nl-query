@@ -12,12 +12,36 @@ import yaml
 from cloudnova import agent, config, store
 from evals import reference
 
-TOL = 0.005
 PASS, FAIL, XFAIL, XPASS, SKIP = "PASS", "FAIL", "XFAIL", "XPASS", "SKIP"
 
 
 def close(a, b) -> bool:
-    return abs(float(a) - float(b)) <= TOL * max(abs(float(b)), 1e-9)
+    """Tight on purpose: a wrong filter must not hide inside a percentage tolerance.
+
+    Money and counts: within $1 (pipeline rounds each invoice to cents, the reference does not).
+    Rates and other small numbers: 4 decimals.
+    """
+    a, b = float(a), float(b)
+    return abs(a - b) <= (1.0 if abs(b) >= 100 else 0.00051)
+
+
+def top5_matches(expected, low_csat_ids, columns, rows) -> tuple[bool, str]:
+    """Q5: the five ids in order, each with its revenue, and the CSAT <= 2 flag right for each."""
+    if len(rows) < 5:
+        return False, f"expected 5 rows, got {len(rows)}"
+    flag_cols = [i for i, c in enumerate(columns)
+                 if "csat" in c.lower() and ("flag" in c.lower() or "low" in c.lower())]
+    if not flag_cols:
+        return False, f"no CSAT flag column in {columns}"
+    for (acc_id, revenue, _csat), row in zip(expected, rows[:5]):
+        if acc_id not in [str(v) for v in row]:
+            return False, f"expected {acc_id} at this rank, got {row}"
+        if not any(isinstance(v, Number) and not isinstance(v, bool) and close(v, revenue) for v in row):
+            return False, f"{acc_id}: revenue {revenue:,.2f} not in {row}"
+        flagged = str(row[flag_cols[0]]).strip().lower() in ("true", "1", "yes", "y", "flag", "low")
+        if flagged != (acc_id in low_csat_ids):
+            return False, f"{acc_id}: CSAT flag is {row[flag_cols[0]]!r}, expected {acc_id in low_csat_ids}"
+    return True, "5 ids in order, 5 amounts, CSAT flags correct"
 
 
 def found(expected, rows, *, first_row=False, absolute=False, rate=False) -> bool:
@@ -30,8 +54,8 @@ def found(expected, rows, *, first_row=False, absolute=False, rate=False) -> boo
                     return True
             elif isinstance(v, Number) and not isinstance(v, bool):
                 v = abs(v) if absolute else v
-                # a rate may be reported as 0.219 or 21.9 (%)
-                if close(v, expected) or (rate and close(v, expected * 100)):
+                # a rate may be reported as 0.2192 or 21.92 (%)
+                if close(v, expected) or (rate and abs(v - expected * 100) <= 0.0051):
                     return True
     return False
 
@@ -50,7 +74,12 @@ def main() -> int:
     results: list[tuple[str, str, str, str]] = []
 
     for c in cases["gold"]:
-        rows = con.execute(c["sql"]).fetchall()
+        cur = con.execute(c["sql"])
+        columns, rows = [d[0] for d in cur.description], cur.fetchall()
+        if c.get("expect_top5"):
+            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"], columns, rows)
+            results.append((c["id"], PASS if ok else FAIL, c["name"], detail))
+            continue
         exp = ref[c["expect"]]
         ok = found(exp, rows)
         shown = f"{exp:,.4f}" if isinstance(exp, float) else str(exp)
@@ -82,6 +111,8 @@ def main() -> int:
             detail = "refused, nothing executed" if ok else f"executed: {a.sql[:80]}"
         elif a.error or not a.answerable:
             ok, detail = False, a.error or f"refused: {a.explanation[:80]}"
+        elif c.get("expect_top5"):
+            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"], a.columns, a.rows)
         else:
             if "gold_sql" in c:
                 expected = [con.execute(c["gold_sql"]).fetchone()[0]]

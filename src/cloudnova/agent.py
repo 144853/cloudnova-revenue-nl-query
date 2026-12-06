@@ -1,6 +1,7 @@
 """Natural-language question -> SQL -> result. Implements specs/02-nl-query-contract.md."""
 from __future__ import annotations
 
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -31,6 +32,7 @@ class Answer:
     explanation: str = ""
     assumptions: list[str] = field(default_factory=list)
     attempts: int = 0
+    truncated: bool = False
     error: str | None = None
     latency_s: float = 0.0
     input_tokens: int = 0
@@ -102,9 +104,27 @@ def ask(question: str, cfg: dict[str, Any] | None = None,
             safe_sql = guardrails.validate(answer.sql, nl["max_rows"])       # N-3
             con = store.connect_readonly(cfg)
             try:
-                cur = con.execute(safe_sql)
-                answer.columns = [d[0] for d in cur.description]
-                answer.rows = cur.fetchall()
+                timed_out = threading.Event()
+
+                def _interrupt() -> None:
+                    timed_out.set()
+                    con.interrupt()
+
+                timer = threading.Timer(nl["query_timeout_s"], _interrupt)   # N-3.5
+                timer.start()
+                try:
+                    cur = con.execute(safe_sql)
+                    answer.columns = [d[0] for d in cur.description]
+                    rows = cur.fetchall()
+                except duckdb.Error as e:
+                    if timed_out.is_set():
+                        raise duckdb.Error(
+                            f"query exceeded the {nl['query_timeout_s']}s timeout") from e
+                    raise
+                finally:
+                    timer.cancel()
+                answer.truncated = len(rows) > nl["max_rows"]                # N-3.4
+                answer.rows = rows[: nl["max_rows"]]
             finally:
                 con.close()
             answer.error = None

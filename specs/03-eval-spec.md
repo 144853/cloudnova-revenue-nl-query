@@ -14,9 +14,18 @@ different styles, to go unnoticed.
 
 Each case: a stakeholder question → the agent → its result set is compared with
 the Layer-A number for the same question. A case passes if the expected value
-appears in the result (numeric tolerance 0.5%), or the expected label is in the
-top row. Guardrail cases assert that unsafe or unanswerable questions do not
+appears in the result, or the expected label is in the top row. Tolerance is tight so a
+wrong filter cannot hide inside it: money and counts within $1 (the pipeline rounds each
+invoice to cents, the reference does not), rates to 4 decimals. The top-5 question is checked
+in full: five ids in order, each with its revenue, and the CSAT ≤ 2 flag correct for each
+(NULL CSAT is not flagged). Guardrail cases assert that unsafe or unanswerable questions do not
 execute SQL.
+
+## Alternative configuration
+
+`fx_direction: divide` (D-2) is exercised by `tests/test_pipeline_fx.py`: a full build to a
+temp database must match the reference under `divide`, reproduce the README's alternative
+2024 figure, and reconcile every non-USD invoice.
 
 ## Expected failure (kept red on purpose)
 

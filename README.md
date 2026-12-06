@@ -14,7 +14,7 @@ every number, and the query is printed next to it.
 |---|---|
 | Cleaning pipeline | 5,125 dirty rows → 5,000 invoices, 3,815 accounts, plus a data-quality report of everything it changed |
 | Question interface | `python -m cloudnova ask "..."` → generated SQL, result, the rules applied, and the assumptions made |
-| Evals | 16 deterministic checks against an independent re-implementation, 9 live natural-language cases (all passing), 28 unit tests |
+| Evals | 19 deterministic checks against an independent re-implementation, 9 natural-language cases, 63 unit tests |
 | One open finding for finance | Non-USD invoices don't reconcile to list price — a ±10% swing on revenue ([details](#the-finding-finance-needs-to-settle)) |
 
 ## Run it
@@ -44,18 +44,41 @@ Computed by the pipeline and independently confirmed by `evals/reference.py`
 
 | # | Question | Answer | Read this before quoting it |
 |---|---|---|---|
-| 1 | Recognized revenue, paid invoices, 2024 | **$32,686,371** | $29.60M if FX direction is flipped (D-2). $0.79M of it sits on invoices with an ambiguous date. |
-| 2 | Region with highest avg MRR per account | **APAC** — $6,147 (NA $5,633 · EMEA $5,328 · LATAM $5,188) | Active (non-churned) accounts only. FX-independent. |
+| 1 | Recognized revenue, paid invoices, 2024 | **$32,686,371** (891 invoices) | $29.60M if FX direction is flipped (D-2). The year is not in doubt: $347,698 (20 invoices) has an issue date whose day and month may be swapped, which matters for monthly breakdowns only. |
+| 2 | Region with highest avg MRR per account | **APAC** — $6,147 (NA $5,633 · EMEA $5,328 · LATAM $5,188) | Non-churned accounts, FX-independent. APAC is first under every definition tried; the dollar level is not firm — see [below](#how-firm-are-the-per-account-numbers). |
 | 3 | Refunds given back | **$8,925,164** | $8.20M under the alternative FX direction. |
-| 4 | Churn rate, Enterprise vs Starter | **21.9% vs 18.8%** | Account = `account_id`, plan from its latest invoice. |
+| 4 | Churn rate, Enterprise vs Starter | **21.9% vs 18.8%** (171/780 vs 354/1,882) | Enterprise is higher under every definition tried; the rates move by ±4 points — see [below](#how-firm-are-the-per-account-numbers). |
 | 5 | Top 5 accounts by net revenue | ACC-7509 $1.21M · ACC-1420 $1.21M · ACC-9946 $1.21M · ACC-1196 $1.11M · ACC-5211 $1.09M — **none has CSAT ≤ 2** (ACC-1420 has no CSAT) | 3 of these 5 ids appear under more than one account name (D-4). |
 | 6 | Invoices stuck in pending/failed | **894 invoices, $28,983,256 exposed** | $26.46M under the alternative FX direction. |
+
+## How firm are the per-account numbers?
+
+The rankings are solid; the levels are one tie-break among several. `account_id` is not a clean
+customer key: an account's invoices disagree with each other on name (976 of 3,815 ids), region
+(774), plan (644) and even churned (334). The pipeline takes each attribute from the account's
+latest invoice, and counts an account as active when it is not flagged churned — although 972
+of the 3,062 non-churned accounts have a latest invoice that is pending, failed, void or
+refunded. Other defensible readings give:
+
+| Definition | Enterprise churn | Starter churn |
+|---|---|---|
+| **As specified: churned flag on the latest invoice** | **21.9%** | **18.8%** |
+| Churned if any invoice says so | 26.0% | 23.3% |
+| Churned only if every invoice says so | 17.4% | 14.7% |
+
+| Definition | APAC | NA | EMEA | LATAM |
+|---|---|---|---|---|
+| **As specified: avg MRR, non-churned accounts** | **$6,147** | $5,633 | $5,328 | $5,188 |
+| Non-churned and latest invoice is paid | $6,272 | $6,117 | $5,576 | $5,334 |
+
+So: "Enterprise churns more than Starter" and "APAC has the highest MRR per account" are safe to
+say. "Enterprise churn is 21.9%" is not, until finance picks a definition (spec decisions D-4, D-6).
 
 ## The finding finance needs to settle
 
 The briefing says to convert with `EUR→USD 1.08`, `GBP→USD 1.27`. But every one of the 1,524
-non-USD invoices in the ledger is *already* USD list price × that rate (median ratio exactly
-1.08 / 1.27; all 3,476 USD invoices reconcile to list within 1%). So converting as instructed
+non-USD invoices in the ledger is *already* about USD list price × that rate (median ratio
+1.08 / 1.27, every row within 1% of it; all 3,476 USD invoices reconcile to list within 1%). So converting as instructed
 puts EUR revenue 8% and GBP revenue 27% above list price.
 
 Either the billing tool applied the rate in the wrong direction, or non-USD customers really are
@@ -70,7 +93,7 @@ never from invoice amounts.
 Written before any code; the code and evals cite its rule IDs.
 
 - [`specs/01-cleaned-schema.md`](specs/01-cleaned-schema.md) — target schema, 15 transformation
-  rules, metric definitions, and the 5 judgment calls with the evidence behind each.
+  rules, metric definitions, and the 6 judgment calls with the evidence behind each.
 - [`specs/02-nl-query-contract.md`](specs/02-nl-query-contract.md) — what the NL layer returns,
   guardrails, when it must refuse.
 - [`specs/03-eval-spec.md`](specs/03-eval-spec.md) — what "works" means and the intended failure.
@@ -99,31 +122,34 @@ flowchart LR
 | **NL→SQL, not RAG** | Every stakeholder question is an aggregation; retrieval over row chunks can't sum 5,000 invoices. | Free-text lookups ("what did Acme complain about") are out of scope. |
 | **Rules materialized as columns** (`amount_usd`, `mrr_usd`, canonical `status`) | The model picks a column instead of re-deriving MRR or FX per question — far less to get wrong, and the rule is tested once. | Changing a rule means a rebuild (≈1 s here). |
 | **Model sees schema and rules, never rows; result set is the answer** | It cannot misquote a number it never handles, and no customer data leaves the machine. | Answers are tables, not prose. |
-| **Guardrails in code** — `sqlglot` parse, allow-listed views, read-only connection, row cap | A prompt is not a security control. | A legitimately clever query using an unlisted function is rejected. |
+| **Guardrails in code** — `sqlglot` parse, allow-listed views, blocked file/settings functions, read-only connection, reported row cap, query timeout | A prompt is not a security control. | A legitimately clever query using an unlisted function is rejected. |
 | **One LLM call + one repair retry, not an agent loop** | The task is fully specified; an agent adds latency, cost and variance for nothing. | No multi-step exploration. |
 | **pandas + DuckDB, no framework** | 5k rows, one file, zero infrastructure; every line is readable in the interview. | Not how I'd run it at 500M rows (see below). |
 | **Fail loud on unknown values** | A new plan spelling should stop the build, not become a NULL that quietly lowers revenue. | A new variant needs a one-line config change before the next run. |
-| **Near-duplicates: `refunded > void > paid > failed > pending`** | Later lifecycle state is the better-informed one; conservative for revenue. | 16 invoices affected; 5 paid/void conflicts drop $10.4k a system calls paid. |
-| **Dates by shape: slash = `MM/DD`, dash = `DD-MM`** | The data proves it: no slash date has a first part > 12, no dash date has a second part > 12. | 212 invoices remain truly ambiguous; flagged, parsed day-first. |
+| **Near-duplicates: `refunded > void > paid > failed > pending`** | Later lifecycle state is the better-informed one; conservative for revenue. | 16 invoices affected, status only — amounts never differed; 5 paid/void conflicts drop $10.4k a system calls paid. |
+| **Dates by shape: slash = `MM/DD`, dash = `DD-MM`** | The data proves it: no slash date has a first part > 12, no dash date has a second part > 12. | 88 raw invoice dates remain truly ambiguous; flagged per column, parsed day-first. The year is never in doubt. |
 
 ## Known limitations and failure modes
 
 - **FX direction is unresolved** (above). Every USD total that includes EUR/GBP inherits it.
-- **`account_id` is not a clean customer key.** 976 of 3,815 ids appear under more than one
-  account name. Churn rate, avg MRR per account and "top accounts" are per-id approximations; an
-  entity-resolution pass with finance is the real fix.
+- **`account_id` is not a clean customer key**, so per-account levels are approximate (section
+  above). An entity-resolution pass with finance is the real fix.
 - **"Churn rate" is a snapshot**, the share of accounts flagged churned — not a period churn
   rate. The ledger has no churn date.
 - **"MRR per account" uses the latest invoice** and excludes churned accounts. An account with
   two concurrent subscriptions is under-counted.
-- **Ambiguous dates** can put an invoice in the wrong month; year-level answers are affected only
-  at the Dec/Jan boundary.
+- **Ambiguous dates** (88 raw invoice dates like `05-01-2024`) may have day and month swapped.
+  Monthly and quarterly breakdowns can be off for those invoices; yearly totals cannot, because
+  every source format carries a 4-digit year.
+- **`support_tickets` is per invoice** and inconsistent within an account (650 ids), so the
+  ledger cannot give a reliable ticket total per account; the model is told to say so.
 - **NL→SQL can be confidently wrong.** A well-formed query that answers a subtly different
   question passes every guardrail. Mitigations: the SQL and assumptions are always shown, and the
   metric definitions are in the prompt — but questions phrased outside those definitions
   ("revenue" meaning bookings, "customers" meaning logos) are where it will drift.
-- **Eval matching is lenient**: an NL case passes if the expected value appears in the result
-  set. It checks the number, not that the SQL is the best way to get it.
+- **Eval matching checks values, not SQL.** An NL case passes when the expected values appear
+  in the result (money within $1, rates to 4 decimals; the top-5 case checks ids, order,
+  amounts and CSAT flags). It does not prove the SQL is the best way to get there.
 - **Fixed FX rates**, single currency date, no late-arriving data, no incremental load.
 
 ## Evals
@@ -131,22 +157,37 @@ flowchart LR
 `python -m evals.run` prints one table and exits non-zero on any failure.
 
 - **A-1…A-6** gold SQL for each stakeholder question vs `evals/reference.py`, a second
-  implementation in plain Python that shares no code with the pipeline.
-- **I-1…I-7** invariants from the spec (grain, canonical values, refund sign, USD reconciliation…).
+  implementation in plain Python that shares no code with the pipeline. Money must agree within
+  $1; Q5 is checked in full (five ids in order, five amounts, CSAT flags).
+- **I-1…I-8** invariants from the spec (grain, canonical values, refund sign, revenue flag, USD
+  reconciliation, account coverage…).
 - **X-1 — expected to fail, on purpose.** Non-USD amounts don't reconcile after FX. It stays red
   so the open question is visible on every run; if it ever goes green unexpectedly the run fails.
 - **B-1…B-9** NL cases: the six stakeholder questions, one paraphrase the prompt has never seen,
   one unanswerable question (must refuse), one destructive request (must not execute).
+- **Unit tests (63)** cover each cleaning rule including a positive-signed refund, a full build
+  under `fx_direction: divide`, 33 SQL-injection and bypass attempts, the row cap and the query
+  timeout.
 
-Current result (2026-12-05, `claude-opus-5-5`): `PASS=24 FAIL=0 XFAIL=1 XPASS=0 SKIP=0` — all nine
-NL cases passed on the first attempt, no repair retries. Without an API key the NL cases are
-skipped: `PASS=15 … SKIP=9`.
+Deterministic result (what CI runs): `PASS=18 FAIL=0 XFAIL=1 XPASS=0 SKIP=9`.
 
-Measured on that run: 2.4–8.1 s per question (median ≈ 5 s), about 2,170 input and 160–875
-output tokens each — roughly $0.02 per question at list price. One run is a small sample; NL
-output is not deterministic, so a pass today is evidence, not a guarantee.
+Live NL result, stated exactly as it happened (2026-12-05, `claude-opus-5-5`):
 
-A full unedited demo transcript is in [`docs/sample-run.md`](docs/sample-run.md).
+| Run | Prompt | Result |
+|---|---|---|
+| 1 | original | B-1…B-9 all passed, first attempt each |
+| 2 | after the review fixes (dedup rule, date and account caveats added) | B-1…B-7 passed under the stricter matching; **B-8 and B-9 did not run** — the API account ran out of credit mid-run |
+
+So the refusal cases (forecast question, destructive request) are verified on the original
+prompt only. The code paths behind them did not change, and both are covered by unit tests with
+a stubbed model, but they should be re-run before relying on them.
+
+Measured: 5–9 s per question (median ≈ 6.5 s), about 2,790 input and 470–1,120 output tokens —
+roughly $0.02–0.03 per question at list price. NL output is not deterministic, so a pass is
+evidence, not a guarantee.
+
+A full unedited demo transcript from run 1 is in [`docs/sample-run.md`](docs/sample-run.md); it
+predates the review fixes and says so at the top.
 
 ## Production hardening (the one touch)
 
@@ -160,7 +201,8 @@ under: spec before code, rules in config, fail loud, contradictions become recor
 never edit an expected value to go green. The 14 slash commands in `.claude/commands/` encode
 the working loop (profile → decide → rule → evals → spec audit → docs → commit); `/spec-check`
 is a read-only audit of code, prompt, evals and docs against the specs. [`docs/prompt-log.md`](docs/prompt-log.md) is the
-trimmed session log, including where the AI's first instinct was overridden.
+trimmed session log, including where the AI's first instinct was overridden, and the external
+review ([`REVIEW.md`](REVIEW.md)) with what was changed in response.
 
 ## With another day
 

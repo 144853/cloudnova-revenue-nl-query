@@ -5,7 +5,7 @@ What is actually built — every box is a file in this repo.
 ```mermaid
 flowchart TD
     subgraph SPEC["Specs & rules (written first)"]
-        S1["specs/01-cleaned-schema.md<br/>rules R-01..R-15, decisions D-1..D-5"]
+        S1["specs/01-cleaned-schema.md<br/>rules R-01..R-15, decisions D-1..D-6"]
         S2["specs/02-nl-query-contract.md"]
         CFG["config/rules.yaml<br/>prices, FX, category maps, precedence"]
     end

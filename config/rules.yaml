@@ -18,6 +18,14 @@ fx_direction: multiply     # D-2: "multiply" = briefing; "divide" = what reconci
 
 reconcile_tolerance: 0.01  # R-13
 
+amount_currency_markers:   # R-06: symbol or suffix found in `amount` -> currency it implies
+  "$": USD
+  "€": EUR
+  "£": GBP
+  USD: USD
+  EUR: EUR
+  GBP: GBP
+
 plan_map:                  # R-03
   starter: Starter
   start: Starter
@@ -73,5 +81,6 @@ nl:
   effort: medium
   max_tokens: 4000
   max_rows: 50
+  query_timeout_s: 10
   max_repair_attempts: 1
   max_question_chars: 500

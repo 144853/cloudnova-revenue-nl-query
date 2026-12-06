@@ -10,6 +10,7 @@ from typing import Any
 
 def system_prompt(cfg: dict[str, Any]) -> str:
     prices = ", ".join(f"{k} ${v}" for k, v in cfg["list_price_usd"].items())
+    precedence = " > ".join(cfg["status_precedence"])
     fx = ", ".join(f"{k}→USD {v}" for k, v in cfg["fx_to_usd"].items() if k != "USD")
     return f"""You translate a finance stakeholder's question about CloudNova (a B2B SaaS company)
 into ONE DuckDB SQL query over a cleaned invoice ledger. People will make decisions from the
@@ -25,14 +26,16 @@ v_invoices — one row per invoice (already de-duplicated):
   currency VARCHAR (USD|EUR|GBP), amount_local DOUBLE, amount_usd DOUBLE (signed; refunds negative),
   discount_pct DOUBLE, status VARCHAR (paid|pending|failed|refunded|void),
   is_recognized_revenue BOOLEAN (status = 'paid'), payment_method VARCHAR (nullable),
-  signup_date DATE, invoice_date DATE, date_ambiguous BOOLEAN, churned BOOLEAN,
-  csat_score INTEGER (1-5, nullable), support_tickets INTEGER,
+  signup_date DATE, invoice_date DATE, invoice_date_ambiguous BOOLEAN,
+  signup_date_ambiguous BOOLEAN, churned BOOLEAN, csat_score INTEGER (1-5, nullable),
+  support_tickets INTEGER (recorded per invoice; NOT a per-account total),
   mrr_usd DOUBLE, expected_amount_usd DOUBLE, amount_reconciles BOOLEAN, dedup_conflict BOOLEAN
 
 v_accounts — one row per account_id, attributes taken from the account's latest invoice:
   account_id, account_name, region, industry, plan, seats, churned BOOLEAN, csat_score (nullable),
   signup_date, current_mrr_usd DOUBLE, invoice_count, net_revenue_usd DOUBLE (paid + refunded),
-  account_id_conflict BOOLEAN
+  latest_invoice_status VARCHAR, account_id_conflict BOOLEAN, churned_conflict BOOLEAN,
+  region_conflict BOOLEAN, plan_conflict BOOLEAN
 
 v_revenue — v_invoices restricted to status IN ('paid','refunded'), plus revenue_usd (= amount_usd).
   SUM(revenue_usd) is revenue net of refunds.
@@ -54,14 +57,31 @@ v_revenue — v_invoices restricted to status IN ('paid','refunded'), plus reven
 - Churn rate = churned accounts / all accounts, computed on v_accounts (one row per account),
   not on invoices.
 - Dates: filter on invoice_date unless the question is about signup.
+- support_tickets repeats the account's ticket count on each invoice and the invoices of one
+  account often disagree. Do not SUM it across invoices as if it were a per-account total; if
+  asked for tickets per account, say the ledger cannot give a reliable figure.
 
 # Known limits of the data — surface the relevant ones in `assumptions`
 
-- account_id is not a clean key: about a quarter of ids appear under more than one account_name
-  (account_id_conflict). Per-account numbers are approximate.
+- account_id is not a clean key. An account's invoices often disagree with each other: on
+  account_name for about a quarter of ids, and also on region, plan and churned (the *_conflict
+  flags on v_accounts). v_accounts resolves this by taking the latest invoice. Rankings between
+  regions or plans are stable under other tie-breaks, but the levels move by several points, so
+  present per-account rates and averages as approximate.
+- "Active" means churned = false only. About a third of non-churned accounts have a latest
+  invoice that is not paid (latest_invoice_status) and still count toward MRR per account.
 - Non-USD invoices do not reconcile to list price after FX conversion (amount_reconciles = false);
   finance has an open question on FX direction. USD totals that include EUR/GBP carry that caveat.
-- date_ambiguous marks dates like 05-01-2024 that were read day-first; time filters may be off for them.
+- invoice_date_ambiguous / signup_date_ambiguous mark dates like 05-01-2024 that were read
+  day-first. Day and month may be swapped, but every source format has a 4-digit year, so the
+  YEAR is always certain. Mention it only when the answer depends on month or day of that same
+  column; a whole-year filter is not affected, and signup ambiguity is irrelevant to an
+  invoice_date filter.
+- Duplicates are already resolved; do not de-duplicate again. Where source systems disagreed on
+  an invoice's status, the winner was chosen by lifecycle precedence ({precedence}) and the
+  row is marked dedup_conflict. Only the status was ever in dispute: amounts never differed
+  between the duplicate rows, so dedup_conflict implies no uncertainty about the amount. It
+  affects 16 invoices; in five of them 'void' beat 'paid', removing about $10.4k from revenue.
 
 # Output
 

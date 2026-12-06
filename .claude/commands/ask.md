@@ -18,7 +18,7 @@ Then review the answer the way a careful analyst would before forwarding it to f
    `COUNT(DISTINCT ...)`? NULL handling for `csat_score`, `industry`?
 4. **Independent check.** Write your own SQL for the same question from the spec, run it
    read-only against `build/cloudnova.duckdb`, and compare. Report both numbers.
-5. **Caveats.** Which of D-1…D-5 materially affect this answer, and by roughly how much? Did the
+5. **Caveats.** Which of D-1…D-6 materially affect this answer, and by roughly how much? Did the
    model's `assumptions` mention them?
 
 Verdict in one line: **trust as-is / trust with caveat / do not use**, and why. If the SQL is

@@ -31,9 +31,27 @@ def test_normalization_and_derivations():
 
 def test_ambiguous_dash_date_is_day_first_and_flagged():
     r = run().iloc[0]
-    assert str(r.invoice_date) == "2024-01-05" and r.date_ambiguous
+    assert str(r.invoice_date) == "2024-01-05" and r.invoice_date_ambiguous
+    assert not r.signup_date_ambiguous            # flags are per column
     r = run({"invoice_date": "01/05/2024"}).iloc[0]   # slash => US order, not ambiguous
-    assert str(r.invoice_date) == "2024-01-05"
+    assert str(r.invoice_date) == "2024-01-05" and not r.invoice_date_ambiguous
+    r = run({"signup_date": "03-02-2023", "invoice_date": "2024-06-30"}).iloc[0]
+    assert r.signup_date_ambiguous and not r.invoice_date_ambiguous
+
+
+def test_refund_recorded_with_positive_sign_is_forced_negative():
+    r = run({"status": "charged_back", "amount": "10,692.00 EUR"}).iloc[0]
+    assert r.status == "refunded" and r.amount_local == -10692.0 and r.amount_usd < 0
+    assert not r.is_recognized_revenue
+
+
+def test_fx_direction_divide_reconciles_non_usd_to_list_price():
+    multiply = run().iloc[0]
+    divide = clean.clean(pd.DataFrame([BASE], columns=clean.RAW_COLUMNS),
+                         {**CFG, "fx_direction": "divide"})[0].iloc[0]
+    assert multiply.amount_usd == round(10692.0 * 1.08, 2) and not multiply.amount_reconciles
+    assert divide.amount_usd == 9900.0 and divide.amount_reconciles
+    assert multiply.mrr_usd == divide.mrr_usd == 990.0     # MRR never depends on FX
 
 
 def test_near_duplicate_resolved_by_lifecycle_precedence():
@@ -49,6 +67,7 @@ def test_full_duplicates_collapse_without_conflict_flag():
 @pytest.mark.parametrize("bad", [
     {"plan": "Platinum"}, {"status": "maybe"}, {"invoice_date": "2024-13-45"},
     {"amount": "$100.00", "currency": "EUR"}, {"churned": "perhaps"}, {"seats": "ten"},
+    {"support_tickets": "-1"},
 ])
 def test_contract_violations_fail_loudly(bad):
     with pytest.raises(clean.DataContractError):

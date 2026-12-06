@@ -2,6 +2,18 @@
 
 Output of `python -m cloudnova` (model `claude-opus-5-5`), captured 2026-12-05. Unedited.
 
+**This transcript predates the review fixes** and could not be regenerated (the API account ran
+out of credit). Read it with these corrections, all made since:
+
+- The single `date_ambiguous` flag is now `invoice_date_ambiguous` and `signup_date_ambiguous`.
+  The "36 ambiguous invoices" in Q1 counted either date; 20 have an ambiguous *issue* date, and
+  no ambiguity can move an invoice across a year boundary — that remark in Q1 was wrong.
+- Q6 says `dedup_conflict` rows "carry some uncertainty in amount or status". Only status was
+  ever in dispute; amounts never differed. The prompt now states the dedup rule.
+- The data-quality report now also lists account-level conflicts.
+
+The result values are unchanged and match the current build.
+
 ```text
 Built /Users/ashokasangapallar/Desktop/studyrepo/opsguru/cloudnova-revenue-nl-query/build/cloudnova.duckdb
   5,125 raw rows -> 5,000 invoices, 3,815 accounts

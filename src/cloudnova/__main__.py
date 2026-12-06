@@ -53,6 +53,8 @@ def print_answer(a: agent.Answer) -> None:
         return
     print("\n  Result:")
     print("\n".join("    " + line for line in _table(a.columns, a.rows).splitlines()))
+    if a.truncated:
+        print(f"    ... result cut off at {len(a.rows)} rows; the query returns more.")
     print(f"\n  Why: {a.explanation}")
     for item in a.assumptions:
         print(f"  Assumption: {item}")

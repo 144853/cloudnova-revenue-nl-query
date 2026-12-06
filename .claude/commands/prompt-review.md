@@ -13,7 +13,7 @@ and check:
   nothing is listed that does not exist.
 - Every metric definition in spec 01 is present and means the same thing. Quote any pair that
   differs.
-- Each of D-1…D-5 is conveyed as a caveat where it affects answers.
+- Each of D-1…D-6 is conveyed as a caveat where it affects answers.
 - Prices, FX rates and months billed are interpolated from config, not typed in.
 - The prompt is byte-stable between calls (no dates, ids or per-request content) and contains no
   row data.

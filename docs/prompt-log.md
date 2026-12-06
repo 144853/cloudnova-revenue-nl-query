@@ -16,6 +16,10 @@ tool output is condensed, nothing is invented.
    `.claude/commands/`, with `/spec-check` rewritten as a four-part read-only audit.
 6. *"create the .env file … i will add the anthropic key"*, then *"i have added the anthropic
    key … now run the tests and test it once"* — ran unit tests, the live demo and the full evals.
+7. *"i am reviewing it with Grok and let you know shortly"*, then *"check the Review.md and fix it
+   accordingly"* — the human had the repo reviewed independently (`REVIEW.md`: 4 major, 5 minor
+   findings). The AI re-derived the review's numbers from the database before changing anything;
+   all nine findings held and were fixed, spec first.
 
 The human set direction (track, repo, no push before review); the AI proposed the spec and the
 judgment calls below, which are listed so each one can be accepted or overturned at review.
@@ -59,6 +63,20 @@ judgment calls below, which are listed so each one can be accepted or overturned
   updated with the real result, latency and cost.
 - **Bug found by the live run.** Token accounting ignored cache-write tokens and reported 20
   input tokens per question; fixed to count them (≈2,170).
+
+## Response to the external review
+
+| Finding | What changed |
+|---|---|
+| 1. Per-account levels firmer than the data | New decision D-6; D-4 widened; `*_conflict` flags and `latest_invoice_status` on `dim_account`; six new `dq_report` lines; README shows churn and MRR under alternate definitions; prompt told `support_tickets` is per invoice |
+| 2. Date caveat described the wrong risk | `date_ambiguous` split per column; README cites $347,698 with an ambiguous issue date and states the year is certain; new eval A-1b |
+| 3. Evals would pass if answers drifted | Tolerance 0.5% → $1; Q5 checked in full; I-4 now reads `is_recognized_revenue`; positive-refund test; full build under `divide` |
+| 4. Prompt lacked the dedup rule | Precedence, "amounts never differed", and the $10.4k effect added to the prompt |
+| Minor 1–5 | Query timeout; row cap reported; 24 more guardrail tests and `current_setting` blocked; `support_tickets ≥ 0` enforced and currency markers moved to config; I-7 no longer invents bounds |
+
+What the AI got wrong first time, per the review: it quoted account-level figures to a precision
+the data doesn't support, wrote a year-boundary caveat that cannot occur, and wrote an invariant
+(I-4) that was true by construction.
 
 ## Standing instructions
 

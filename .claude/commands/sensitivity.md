@@ -17,6 +17,7 @@ credible alternative:
 - **D-3 near-duplicates** — current precedence vs "paid wins" vs "first row in file".
 - **D-4 account key** — `account_id` vs (`account_id`, `account_name`).
 - **D-5 MRR population** — active accounts only vs all accounts.
+- **D-6 "active"** — not churned vs not churned and latest invoice paid; churn on latest / any / every invoice.
 
 Output one table: rows = the six answers, columns = baseline and each alternative, cells = value
 and % change from baseline. Mark any cell where the *answer itself* changes (a different top
