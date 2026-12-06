@@ -30,7 +30,9 @@ gold:
   - id: A-5
     name: Top 5 accounts by net revenue - ids, amounts and CSAT<=2 flag, in order (Q5)
     sql: >
-      SELECT account_id, net_revenue_usd, COALESCE(csat_score <= 2, FALSE) AS low_csat
+      SELECT account_id, net_revenue_usd, COALESCE(csat_score <= 2, FALSE) AS low_csat,
+             COALESCE(NOT COALESCE(csat_score <= 2, FALSE) AND min_csat_score <= 2, FALSE)
+               AS low_csat_on_earlier_invoice
       FROM v_accounts ORDER BY net_revenue_usd DESC LIMIT 5
     expect_top5: true
   - id: A-1b
@@ -82,6 +84,11 @@ invariants:
   - id: I-7
     name: every invoice has both dates parsed (R-08)
     sql: SELECT COUNT(*) FROM v_invoices WHERE invoice_date IS NULL OR signup_date IS NULL
+  - id: I-9
+    name: min_csat_score never exceeds the latest csat_score; csat_conflict implies a score exists (R-14)
+    sql: >
+      SELECT COUNT(*) FROM v_accounts
+      WHERE min_csat_score > csat_score OR (csat_conflict AND min_csat_score IS NULL)
   - id: I-8
     name: the account dimension covers every invoice's account exactly once (R-14)
     sql: >

@@ -34,8 +34,9 @@ v_invoices — one row per invoice (already de-duplicated):
 v_accounts — one row per account_id, attributes taken from the account's latest invoice:
   account_id, account_name, region, industry, plan, seats, churned BOOLEAN, csat_score (nullable),
   signup_date, current_mrr_usd DOUBLE, invoice_count, net_revenue_usd DOUBLE (paid + refunded),
-  latest_invoice_status VARCHAR, account_id_conflict BOOLEAN, churned_conflict BOOLEAN,
-  region_conflict BOOLEAN, plan_conflict BOOLEAN
+  latest_invoice_status VARCHAR, min_csat_score INTEGER (lowest CSAT on any invoice of the id,
+  nullable), account_id_conflict BOOLEAN, churned_conflict BOOLEAN, region_conflict BOOLEAN,
+  plan_conflict BOOLEAN, csat_conflict BOOLEAN
 
 v_revenue — v_invoices restricted to status IN ('paid','refunded'), plus revenue_usd (= amount_usd).
   SUM(revenue_usd) is revenue net of refunds.
@@ -57,15 +58,20 @@ v_revenue — v_invoices restricted to status IN ('paid','refunded'), plus reven
 - Churn rate = churned accounts / all accounts, computed on v_accounts (one row per account),
   not on invoices.
 - Dates: filter on invoice_date unless the question is about signup.
-- support_tickets repeats the account's ticket count on each invoice and the invoices of one
-  account often disagree. Do not SUM it across invoices as if it were a per-account total; if
-  asked for tickets per account, say the ledger cannot give a reliable figure.
+- support_tickets is stored on each invoice, and the invoices of one account frequently carry
+  different values, so it is neither a per-invoice event count nor one agreed account total. Do
+  not SUM it across invoices; if asked for tickets per account, say the ledger cannot give a
+  reliable figure.
+- CSAT: csat_score on v_accounts is the latest score, which is what "CSAT" means by default.
+  Because one account_id can carry several names and scores, whenever you flag or filter
+  accounts on CSAT also return min_csat_score and csat_conflict, and say in assumptions when an
+  account passes on its latest score but has a lower one on an earlier invoice.
 
 # Known limits of the data — surface the relevant ones in `assumptions`
 
 - account_id is not a clean key. An account's invoices often disagree with each other: on
-  account_name for about a quarter of ids, and also on region, plan and churned (the *_conflict
-  flags on v_accounts). v_accounts resolves this by taking the latest invoice. Rankings between
+  account_name for about a quarter of ids, and also on region, plan, churned and CSAT (the
+  *_conflict flags on v_accounts). v_accounts resolves this by taking the latest invoice. Rankings between
   regions or plans are stable under other tie-breaks, but the levels move by several points, so
   present per-account rates and averages as approximate.
 - "Active" means churned = false only. About a third of non-churned accounts have a latest

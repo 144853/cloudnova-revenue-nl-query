@@ -103,15 +103,19 @@ def _accounts(inv: list[dict]) -> dict[str, dict]:
     latest: dict[str, dict] = {}
     net: dict[str, float] = defaultdict(float)
     flags: dict[str, list[bool]] = defaultdict(list)
+    scores: dict[str, list[int]] = defaultdict(list)
     for r in inv:
         flags[r["account_id"]].append(r["churned"])
+        if r["csat"] is not None:
+            scores[r["account_id"]].append(r["csat"])
         cur = latest.get(r["account_id"])
         if cur is None or (r["invoice_date"], r["invoice_id"]) > (cur["invoice_date"], cur["invoice_id"]):
             latest[r["account_id"]] = r
         if r["status"] in ("paid", "refunded"):
             net[r["account_id"]] += r["amount_usd"]
     return {k: {**v, "net_revenue": net[k], "churned_any": any(flags[k]),
-                "churned_all": all(flags[k])} for k, v in latest.items()}
+                "churned_all": all(flags[k]),
+                "min_csat": min(scores[k]) if scores[k] else None} for k, v in latest.items()}
 
 
 def metrics(fx_direction: str = "multiply") -> dict:
@@ -157,6 +161,11 @@ def metrics(fx_direction: str = "multiply") -> dict:
         "churn_rate_starter": churn("Starter"),
         "top5_accounts": [(k, round(v["net_revenue"], 2), v["csat"]) for k, v in top5],
         "top5_low_csat": [k for k, v in top5 if v["csat"] is not None and v["csat"] <= 2],
+        # passes on the latest score but scored <= 2 on an earlier invoice of the same id
+        "top5_low_csat_earlier_only": [
+            k for k, v in top5
+            if not (v["csat"] is not None and v["csat"] <= 2)
+            and v["min_csat"] is not None and v["min_csat"] <= 2],
         "sensitivity": {
             "avg_mrr_by_region_latest_invoice_paid": avg_mrr_paid,
             "churn_enterprise_any_invoice": churn("Enterprise", "churned_any"),

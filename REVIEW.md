@@ -1,3 +1,20 @@
+> **Status: point-in-time review, kept as a record. It does not describe the current code.**
+>
+> Reviewed at commit `1082352`. Every finding below was addressed in `0ca803d`; a second pass on
+> that tree confirmed the fixes and raised three further points, addressed in the commit after it.
+> Statements here about a single combined date flag, a 0.5% eval tolerance, a prompt without the
+> dedup rule, a missing query timeout and 28 unit tests were true then and are not true now.
+> For current behaviour read `specs/`, the README and `docs/sample-run.md`; for what changed in
+> response, `docs/prompt-log.md`.
+>
+> **Second pass (after the fixes):** earlier findings confirmed fixed, 63 tests passing, six
+> answers unchanged. Remaining: (1) ACC-1196 is in the top 5 with latest CSAT 3 but scored 2 on an
+> earlier invoice under another name, and CSAT disagreement had no conflict flag; (2) the prompt
+> said `support_tickets` "repeats" an account-level count while also saying invoices disagree;
+> (3) this file was committed without saying it described pre-fix code. All three are fixed:
+> `csat_conflict` and `min_csat_score` on the account dimension with the caveat on Q5 in the
+> README, the prompt sentence rewritten, and this note.
+
 # Review — CloudNova revenue Q&A
 
 Reviewed against `BUSINESS_CONTEXT.md`, `cloudnova_invoices.csv` (5,125 rows, identical to `data/`), and the Forward Deployed Engineer take-home (Track B). The repo’s own specs (`specs/01`–`03`) were treated as the build contract, and checked back against the briefing and the file.

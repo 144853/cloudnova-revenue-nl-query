@@ -36,14 +36,16 @@ WITH ranked AS (
            COUNT(DISTINCT account_name) > 1 AS account_id_conflict,
            COUNT(DISTINCT churned) > 1 AS churned_conflict,
            COUNT(DISTINCT region) > 1 AS region_conflict,
-           COUNT(DISTINCT plan) > 1 AS plan_conflict
+           COUNT(DISTINCT plan) > 1 AS plan_conflict,
+           COUNT(DISTINCT csat_score) > 1 AS csat_conflict,
+           MIN(csat_score) AS min_csat_score
     FROM fact_invoice GROUP BY account_id
 )
 SELECT r.account_id, r.account_name, r.region, r.industry, r.plan, r.seats, r.churned,
        r.csat_score, r.signup_date, r.mrr_usd AS current_mrr_usd,
        a.invoice_count, ROUND(a.net_revenue_usd, 2) AS net_revenue_usd,
-       r.status AS latest_invoice_status,
-       a.account_id_conflict, a.churned_conflict, a.region_conflict, a.plan_conflict
+       r.status AS latest_invoice_status, a.min_csat_score,
+       a.account_id_conflict, a.churned_conflict, a.region_conflict, a.plan_conflict, a.csat_conflict
 FROM ranked r JOIN agg a USING (account_id)
 WHERE r.rn = 1;
 
@@ -54,6 +56,7 @@ SELECT 'R-14', 'accounts whose invoices disagree on account_name', COUNT(*) FILT
 UNION ALL SELECT 'R-14', 'accounts whose invoices disagree on region', COUNT(*) FILTER (WHERE region_conflict) FROM dim_account
 UNION ALL SELECT 'R-14', 'accounts whose invoices disagree on plan', COUNT(*) FILTER (WHERE plan_conflict) FROM dim_account
 UNION ALL SELECT 'R-14', 'accounts whose invoices disagree on churned', COUNT(*) FILTER (WHERE churned_conflict) FROM dim_account
+UNION ALL SELECT 'R-14', 'accounts whose invoices disagree on csat_score', COUNT(*) FILTER (WHERE csat_conflict) FROM dim_account
 UNION ALL SELECT 'D-6', 'non-churned accounts whose latest invoice is not paid (still counted in avg MRR)',
        COUNT(*) FILTER (WHERE NOT churned AND latest_invoice_status <> 'paid') FROM dim_account
 UNION ALL SELECT 'OUTPUT', 'accounts in dim_account', COUNT(*) FROM dim_account;

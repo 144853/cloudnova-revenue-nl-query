@@ -23,6 +23,12 @@ tool output is condensed, nothing is invented.
 8. *"Credit added, re-run"* — the first live re-run after the review fixes had stopped at B-7
    when the API account ran out of credit. Re-ran: all nine NL cases pass on the revised prompt;
    `docs/sample-run.md` regenerated from that run.
+9. Pasted a second-pass review (three leftovers). The AI confirmed the ACC-1196 CSAT history in the
+   database, then added `csat_conflict` / `min_csat_score`, corrected the `support_tickets`
+   sentence in the prompt, and marked `REVIEW.md` as a point-in-time record.
+   The live re-run then failed B-5: the model had added a correct second flag for "low on an
+   earlier invoice" and the eval matcher read it as the main flag. The matcher was corrected and
+   unit-tested; the expectation was not loosened.
 
 The human set direction (track, repo, no push before review); the AI proposed the spec and the
 judgment calls below, which are listed so each one can be accepted or overturned at review.

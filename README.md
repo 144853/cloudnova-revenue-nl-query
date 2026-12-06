@@ -14,7 +14,7 @@ every number, and the query is printed next to it.
 |---|---|
 | Cleaning pipeline | 5,125 dirty rows → 5,000 invoices, 3,815 accounts, plus a data-quality report of everything it changed |
 | Question interface | `python -m cloudnova ask "..."` → generated SQL, result, the rules applied, and the assumptions made |
-| Evals | 19 deterministic checks against an independent re-implementation, 9 natural-language cases, 63 unit tests |
+| Evals | 20 deterministic checks against an independent re-implementation, 9 natural-language cases, 65 unit tests |
 | One open finding for finance | Non-USD invoices don't reconcile to list price — a ±10% swing on revenue ([details](#the-finding-finance-needs-to-settle)) |
 
 ## Run it
@@ -48,14 +48,14 @@ Computed by the pipeline and independently confirmed by `evals/reference.py`
 | 2 | Region with highest avg MRR per account | **APAC** — $6,147 (NA $5,633 · EMEA $5,328 · LATAM $5,188) | Non-churned accounts, FX-independent. APAC is first under every definition tried; the dollar level is not firm — see [below](#how-firm-are-the-per-account-numbers). |
 | 3 | Refunds given back | **$8,925,164** | $8.20M under the alternative FX direction. |
 | 4 | Churn rate, Enterprise vs Starter | **21.9% vs 18.8%** (171/780 vs 354/1,882) | Enterprise is higher under every definition tried; the rates move by ±4 points — see [below](#how-firm-are-the-per-account-numbers). |
-| 5 | Top 5 accounts by net revenue | ACC-7509 $1.21M · ACC-1420 $1.21M · ACC-9946 $1.21M · ACC-1196 $1.11M · ACC-5211 $1.09M — **none has CSAT ≤ 2** (ACC-1420 has no CSAT) | 3 of these 5 ids appear under more than one account name (D-4). |
+| 5 | Top 5 accounts by net revenue | ACC-7509 $1.21M · ACC-1420 $1.21M · ACC-9946 $1.21M · ACC-1196 $1.11M · ACC-5211 $1.09M — **none has CSAT ≤ 2** (ACC-1420 has no CSAT) | The flag uses the latest CSAT, as the briefing defines it. One caveat: **ACC-1196** (latest CSAT 3, as Pied Piper Partners) scored **2** on an earlier invoice under the name Globex Inc. 3 of these 5 ids appear under more than one account name (D-4). |
 | 6 | Invoices stuck in pending/failed | **894 invoices, $28,983,256 exposed** | $26.46M under the alternative FX direction. |
 
 ## How firm are the per-account numbers?
 
 The rankings are solid; the levels are one tie-break among several. `account_id` is not a clean
 customer key: an account's invoices disagree with each other on name (976 of 3,815 ids), region
-(774), plan (644) and even churned (334). The pipeline takes each attribute from the account's
+(774), plan (644), CSAT (588) and even churned (334). The pipeline takes each attribute from the account's
 latest invoice, and counts an account as active when it is not flagged churned — although 972
 of the 3,062 non-churned accounts have a latest invoice that is pending, failed, void or
 refunded. Other defensible readings give:
@@ -159,26 +159,32 @@ flowchart LR
 - **A-1…A-6** gold SQL for each stakeholder question vs `evals/reference.py`, a second
   implementation in plain Python that shares no code with the pipeline. Money must agree within
   $1; Q5 is checked in full (five ids in order, five amounts, CSAT flags).
-- **I-1…I-8** invariants from the spec (grain, canonical values, refund sign, revenue flag, USD
+- **I-1…I-9** invariants from the spec (grain, canonical values, refund sign, revenue flag, USD
   reconciliation, account coverage…).
 - **X-1 — expected to fail, on purpose.** Non-USD amounts don't reconcile after FX. It stays red
   so the open question is visible on every run; if it ever goes green unexpectedly the run fails.
 - **B-1…B-9** NL cases: the six stakeholder questions, one paraphrase the prompt has never seen,
   one unanswerable question (must refuse), one destructive request (must not execute).
-- **Unit tests (63)** cover each cleaning rule including a positive-signed refund, a full build
-  under `fx_direction: divide`, 33 SQL-injection and bypass attempts, the row cap and the query
-  timeout.
+- **Unit tests (65)** cover each cleaning rule including a positive-signed refund, a full build
+  under `fx_direction: divide`, 33 SQL-injection and bypass attempts, the row cap, the query
+  timeout and the Q5 eval matcher itself.
 
-Deterministic result (what CI runs): `PASS=18 FAIL=0 XFAIL=1 XPASS=0 SKIP=9`.
+Deterministic result (what CI runs): `PASS=19 FAIL=0 XFAIL=1 XPASS=0 SKIP=9`.
 
 Live NL result (2026-12-05, `claude-opus-5-5`, current prompt):
-`PASS=27 FAIL=0 XFAIL=1 XPASS=0 SKIP=0`. All nine NL cases passed on the first attempt with no
+`PASS=28 FAIL=0 XFAIL=1 XPASS=0 SKIP=0`. All nine NL cases passed on the first attempt with no
 repair retries, including the forecast question and the destructive request, both refused with
-nothing executed. The same nine also passed on the original prompt before the review fixes; an
-intermediate run stopped after B-7 when the API account ran out of credit, and was repeated.
+nothing executed.
 
-Measured: 2.5–8.8 s per question (median ≈ 5.5 s), about 2,790 input and 210–980 output tokens —
-roughly $0.02–0.03 per question at list price. Three runs is a small sample and NL output is not
+History of the live runs, so the number above is not read as more than it is: the nine cases
+passed on the original prompt; a run after the first review stopped at B-7 when the API account
+ran out of credit and was repeated in full; and after the CSAT change B-5 failed once — the
+model's answer was right (latest-CSAT flag plus a separate "low on an earlier invoice" flag),
+but the eval matcher took the second flag for the first. The matcher was fixed to tell them
+apart and to check both, with its own unit tests; no expected value was changed.
+
+Measured on the last run: 3.2–12.1 s per question (median ≈ 6.8 s), about 2,970 input and
+160–1,420 output tokens — roughly $0.02–0.04 per question at list price. NL output is not
 deterministic, so a pass is evidence, not a guarantee.
 
 The unedited transcript of the demo and of this eval run is in
@@ -197,7 +203,8 @@ never edit an expected value to go green. The 14 slash commands in `.claude/comm
 the working loop (profile → decide → rule → evals → spec audit → docs → commit); `/spec-check`
 is a read-only audit of code, prompt, evals and docs against the specs. [`docs/prompt-log.md`](docs/prompt-log.md) is the
 trimmed session log, including where the AI's first instinct was overridden, and the external
-review ([`REVIEW.md`](REVIEW.md)) with what was changed in response.
+review ([`REVIEW.md`](REVIEW.md), a point-in-time record of an earlier commit) with what was
+changed in response.
 
 ## With another day
 

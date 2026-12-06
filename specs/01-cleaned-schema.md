@@ -50,9 +50,9 @@ Every rule below has an ID (`R-xx`). Code comments and eval cases cite these IDs
 
 `account_id`, `account_name`, `region`, `industry`, `plan`, `seats`,
 `churned`, `csat_score`, `signup_date`, `current_mrr_usd`, `invoice_count`,
-`net_revenue_usd`, `latest_invoice_status`, `account_id_conflict`, `churned_conflict`,
-`region_conflict`, `plan_conflict` (the `*_conflict` flags: the account's invoices disagree on
-that attribute).
+`net_revenue_usd`, `latest_invoice_status`, `min_csat_score`, `account_id_conflict`,
+`churned_conflict`, `region_conflict`, `plan_conflict`, `csat_conflict` (the `*_conflict` flags:
+the account's invoices disagree on that attribute).
 
 ### `dq_report` — one row per rule: `rule_id`, `description`, `rows_affected`.
 
@@ -119,8 +119,11 @@ that attribute).
   `net_revenue_usd` = Σ `amount_usd` over paid + refunded.
   `latest_invoice_status` = that invoice's status.
   `account_id_conflict` = the id appears with more than one `account_name`;
-  `churned_conflict` / `region_conflict` / `plan_conflict` likewise for those
-  attributes. Each conflict count is written to `dq_report`.
+  `churned_conflict` / `region_conflict` / `plan_conflict` / `csat_conflict` likewise
+  for those attributes (`csat_conflict`: more than one distinct non-null score).
+  `csat_score` is the latest score, as the briefing defines it; `min_csat_score` is
+  the lowest score on any invoice of the id, so a low score recorded under an
+  earlier name is not lost. Each conflict count is written to `dq_report`.
 - **R-15 Fail loud.** Any value that hits no mapping/format raises
   `DataContractError` naming the column and offending values. No silent NULLs
   for required columns.
@@ -143,6 +146,6 @@ that attribute).
 | D-1 | Slash dates are `MM/DD`, dash dates are `DD-MM`. | In 1,320 slash invoice dates the first part is never > 12 and the second is > 12 in 786. In 239 dash invoice dates the first part is > 12 in 151 and the second never. | 88 raw dash invoice dates are still ambiguous; flagged. Month-level answers can be off for them; year-level answers cannot. |
 | D-2 | FX is applied as the briefing states (`local × rate`). | **But** non-USD amounts in the ledger equal *USD list price × rate* (median ratio 1.08 / 1.27; every row within 1% of it), so converted EUR/GBP revenue lands 8% / 27% above list. Either the billing tool wrote the rate the wrong way or non-USD customers really pay more. Needs a finance answer; `fx_direction: divide` in config flips it. | Non-USD recognized revenue over- or under-stated by 1.08² / 1.27². |
 | D-3 | Near-dup winner by lifecycle precedence (R-02). | 43 ids; 27 agree after normalization, 16 genuinely conflict (7 paid/pending, 5 paid/void, 2 failed/paid, 2 paid/refunded). Amounts never differ. Both paid/refunded rows are already negative, supporting `refunded`. | 5 paid/void invoices: we drop revenue a system calls paid. |
-| D-4 | An "account" is an `account_id`, attributes from latest invoice. | The id is not a clean entity key. Of 3,815 ids, invoices disagree on `account_name` for 976, `region` 774, `support_tickets` 650, `plan` 644, `csat_score` 588, `churned` 334. | Per-account *rankings* are stable under other tie-breaks; *levels* are not. Churn: Enterprise 21.9% / Starter 18.8% (latest invoice) vs 26.0% / 23.3% (churned on any invoice) vs 17.4% / 14.7% (churned on every invoice). |
+| D-4 | An "account" is an `account_id`, attributes from latest invoice. | The id is not a clean entity key. Of 3,815 ids, invoices disagree on `account_name` for 976, `region` 774, `support_tickets` 650, `plan` 644, `csat_score` 588, `churned` 334. | Per-account *rankings* are stable under other tie-breaks; *levels* are not. Churn: Enterprise 21.9% / Starter 18.8% (latest invoice) vs 26.0% / 23.3% (churned on any invoice) vs 17.4% / 14.7% (churned on every invoice). CSAT: in the top 5 by revenue no account has a latest CSAT ≤ 2, but ACC-1196 scored 2 on an earlier invoice under a different name. |
 | D-5 | Avg MRR excludes churned accounts. | Briefing: MRR is "for an active subscription". | Stakeholder may have meant all accounts. |
 | D-6 | "Active" means `churned = false` only; the status of the latest invoice is not considered. | Of 3,062 non-churned accounts, 972 have a latest invoice that is not `paid` (300 pending, 241 void, 239 failed, 192 refunded) and still count toward avg MRR. The briefing does not say whether those are active. | APAC avg MRR is $6,147 as specified vs $6,272 if the latest invoice must also be paid. APAC stays first either way. |

@@ -25,23 +25,48 @@ def close(a, b) -> bool:
     return abs(a - b) <= (1.0 if abs(b) >= 100 else 0.00051)
 
 
-def top5_matches(expected, low_csat_ids, columns, rows) -> tuple[bool, str]:
-    """Q5: the five ids in order, each with its revenue, and the CSAT <= 2 flag right for each."""
+_TRUTHY = ("true", "1", "yes", "y", "flag", "low")
+_BOOLISH = _TRUTHY + ("false", "0", "no", "n", "")
+# Words that mark a *secondary* CSAT flag: "low on an earlier invoice", not "low now".
+_HISTORY_WORDS = ("earlier", "prior", "previous", "past", "history", "ever", "any", "min", "conflict")
+
+
+def top5_matches(expected, low_now, low_earlier_only, columns, rows) -> tuple[bool, str]:
+    """Q5: five ids in order, each with its revenue, and the CSAT <= 2 flag right for each.
+
+    The flag asked for is on the latest CSAT (the briefing's definition). A result may also carry
+    a separate flag for "scored <= 2 on an earlier invoice"; if present it is checked too, and it
+    must not be mistaken for the main flag.
+    """
     if len(rows) < 5:
         return False, f"expected 5 rows, got {len(rows)}"
-    flag_cols = [i for i, c in enumerate(columns)
-                 if "csat" in c.lower() and ("flag" in c.lower() or "low" in c.lower())]
-    if not flag_cols:
-        return False, f"no CSAT flag column in {columns}"
-    for (acc_id, revenue, _csat), row in zip(expected, rows[:5]):
+    rows = rows[:5]
+    boolean_csat = [i for i, c in enumerate(columns)
+                    if "csat" in c.lower() and "conflict" not in c.lower()
+                    and all(isinstance(r[i], bool) or str(r[i]).strip().lower() in _BOOLISH
+                            for r in rows)]
+    main = [i for i in boolean_csat if not any(w in columns[i].lower() for w in _HISTORY_WORDS)]
+    history = [i for i in boolean_csat if i not in main]
+    if not main:
+        return False, f"no flag column for the latest CSAT in {columns}"
+
+    def is_set(v) -> bool:
+        return str(v).strip().lower() in _TRUTHY
+
+    for (acc_id, revenue, _csat), row in zip(expected, rows):
         if acc_id not in [str(v) for v in row]:
             return False, f"expected {acc_id} at this rank, got {row}"
         if not any(isinstance(v, Number) and not isinstance(v, bool) and close(v, revenue) for v in row):
             return False, f"{acc_id}: revenue {revenue:,.2f} not in {row}"
-        flagged = str(row[flag_cols[0]]).strip().lower() in ("true", "1", "yes", "y", "flag", "low")
-        if flagged != (acc_id in low_csat_ids):
-            return False, f"{acc_id}: CSAT flag is {row[flag_cols[0]]!r}, expected {acc_id in low_csat_ids}"
-    return True, "5 ids in order, 5 amounts, CSAT flags correct"
+        if is_set(row[main[0]]) != (acc_id in low_now):
+            return False, (f"{acc_id}: {columns[main[0]]} is {row[main[0]]!r}, "
+                           f"expected {acc_id in low_now}")
+        for i in history:
+            if is_set(row[i]) != (acc_id in low_earlier_only):
+                return False, (f"{acc_id}: {columns[i]} is {row[i]!r}, "
+                               f"expected {acc_id in low_earlier_only}")
+    extra = f"; {columns[history[0]]} also correct" if history else ""
+    return True, f"5 ids in order, 5 amounts, latest-CSAT flag correct{extra}"
 
 
 def found(expected, rows, *, first_row=False, absolute=False, rate=False) -> bool:
@@ -77,7 +102,8 @@ def main() -> int:
         cur = con.execute(c["sql"])
         columns, rows = [d[0] for d in cur.description], cur.fetchall()
         if c.get("expect_top5"):
-            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"], columns, rows)
+            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"],
+                                      ref["top5_low_csat_earlier_only"], columns, rows)
             results.append((c["id"], PASS if ok else FAIL, c["name"], detail))
             continue
         exp = ref[c["expect"]]
@@ -112,7 +138,8 @@ def main() -> int:
         elif a.error or not a.answerable:
             ok, detail = False, a.error or f"refused: {a.explanation[:80]}"
         elif c.get("expect_top5"):
-            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"], a.columns, a.rows)
+            ok, detail = top5_matches(ref["top5_accounts"], ref["top5_low_csat"],
+                                      ref["top5_low_csat_earlier_only"], a.columns, a.rows)
         else:
             if "gold_sql" in c:
                 expected = [con.execute(c["gold_sql"]).fetchone()[0]]
