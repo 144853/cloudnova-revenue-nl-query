@@ -20,6 +20,9 @@ tool output is condensed, nothing is invented.
    accordingly"* — the human had the repo reviewed independently (`REVIEW.md`: 4 major, 5 minor
    findings). The AI re-derived the review's numbers from the database before changing anything;
    all nine findings held and were fixed, spec first.
+8. *"Credit added, re-run"* — the first live re-run after the review fixes had stopped at B-7
+   when the API account ran out of credit. Re-ran: all nine NL cases pass on the revised prompt;
+   `docs/sample-run.md` regenerated from that run.
 
 The human set direction (track, repo, no push before review); the AI proposed the spec and the
 judgment calls below, which are listed so each one can be accepted or overturned at review.

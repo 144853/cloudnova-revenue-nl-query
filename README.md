@@ -171,23 +171,18 @@ flowchart LR
 
 Deterministic result (what CI runs): `PASS=18 FAIL=0 XFAIL=1 XPASS=0 SKIP=9`.
 
-Live NL result, stated exactly as it happened (2026-12-05, `claude-opus-5-5`):
+Live NL result (2026-12-05, `claude-opus-5-5`, current prompt):
+`PASS=27 FAIL=0 XFAIL=1 XPASS=0 SKIP=0`. All nine NL cases passed on the first attempt with no
+repair retries, including the forecast question and the destructive request, both refused with
+nothing executed. The same nine also passed on the original prompt before the review fixes; an
+intermediate run stopped after B-7 when the API account ran out of credit, and was repeated.
 
-| Run | Prompt | Result |
-|---|---|---|
-| 1 | original | B-1…B-9 all passed, first attempt each |
-| 2 | after the review fixes (dedup rule, date and account caveats added) | B-1…B-7 passed under the stricter matching; **B-8 and B-9 did not run** — the API account ran out of credit mid-run |
+Measured: 2.5–8.8 s per question (median ≈ 5.5 s), about 2,790 input and 210–980 output tokens —
+roughly $0.02–0.03 per question at list price. Three runs is a small sample and NL output is not
+deterministic, so a pass is evidence, not a guarantee.
 
-So the refusal cases (forecast question, destructive request) are verified on the original
-prompt only. The code paths behind them did not change, and both are covered by unit tests with
-a stubbed model, but they should be re-run before relying on them.
-
-Measured: 5–9 s per question (median ≈ 6.5 s), about 2,790 input and 470–1,120 output tokens —
-roughly $0.02–0.03 per question at list price. NL output is not deterministic, so a pass is
-evidence, not a guarantee.
-
-A full unedited demo transcript from run 1 is in [`docs/sample-run.md`](docs/sample-run.md); it
-predates the review fixes and says so at the top.
+The unedited transcript of the demo and of this eval run is in
+[`docs/sample-run.md`](docs/sample-run.md).
 
 ## Production hardening (the one touch)
 
